@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ロボットを動かそう！ミニシミュレータ</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+:root{--ok:#2e7d32;--ng:#d32f2f;--accent:#1e6fd9;--wait:#cfcfcf}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:13px/1.5 "Hiragino Sans","Noto Sans JP",Roboto,system-ui,sans-serif;color:#222;background:#fafafa;display:flex;flex-direction:column}
+.titlebar{height:30px;flex:none;background:#e4e4e4;border-bottom:1px solid #c9c9c9;display:flex;align-items:center;justify-content:center;font-size:12px;color:#555;position:relative}
+.titlebar .dots{position:absolute;right:12px;font-size:16px;color:#777}
+.app{flex:1;display:flex;min-height:0}
+.scene{flex:1;position:relative;min-width:0;background:#e5e5e5}
+#view{position:absolute;inset:0;touch-action:none;cursor:grab}
+.tool{position:absolute;left:10px;bottom:10px;display:flex;gap:6px;align-items:center}
+.rb{width:28px;height:28px;border-radius:50%;border:0;background:#e65a2e;color:#fff;font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.rb:disabled{opacity:.45;cursor:default}
+.camtb{position:absolute;left:10px;top:10px;display:flex;background:#fff;border:1px solid #c4c4c4;border-radius:3px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.camtb button{font:inherit;font-size:12px;border:0;border-right:1px solid #ddd;background:#fff;padding:4px 10px;cursor:pointer}
+.camtb button:last-child{border-right:0}.camtb button.on{background:#cfe3f7}
+.help{position:absolute;left:10px;top:42px;font-size:11px;color:#555;background:rgba(255,255,255,.75);padding:2px 6px;border-radius:3px;pointer-events:none}
+.runrow{display:flex;gap:6px;margin:6px 0 2px}
+.runbtn{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;font:inherit;font-weight:700;padding:5px 8px;border:1px solid #e65a2e;border-radius:3px;background:#fff;color:#c2441c;cursor:pointer}
+.runbtn:hover{background:#fff3ee}
+.runbtn .rb{width:20px;height:20px;font-size:10px;box-shadow:none}
+.runbtn.sub{border-color:#c4c4c4;color:#444}.runbtn.sub .rb{background:#888}
+.runbtn:disabled{opacity:.5;cursor:default}
+.rtf{position:absolute;right:10px;bottom:8px;font-size:11px;color:#555;background:rgba(255,255,255,.7);padding:1px 6px;border-radius:3px}
+.toast{position:absolute;left:50%;bottom:50px;transform:translateX(-50%);padding:6px 14px;border-radius:3px;font-weight:700;color:#fff;display:none;max-width:90%;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.toast.win{display:block;background:var(--ok)}.toast.lose{display:block;background:var(--ng)}
+.panel{width:360px;flex:none;background:#f5f5f5;border-left:1px solid #cfcfcf;overflow-y:auto}
+.sec{border-bottom:1px solid #d6d6d6}
+.sec>summary{list-style:none;cursor:pointer;padding:7px 12px;background:#eeeeee;font-weight:700;display:flex;justify-content:space-between;align-items:center;user-select:none}
+.sec>summary::-webkit-details-marker{display:none}
+.sec>summary::after{content:"–";color:#777;font-weight:400}
+.sec:not([open])>summary::after{content:"+"}
+.sec.hl>summary{background:#cfe3f7}
+.body{padding:8px 12px 12px}
+.fld{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0}
+.fld>span{color:#444}
+select,textarea,.btn{font:inherit;border:1px solid #c4c4c4;border-radius:2px;background:#fff;color:#222}
+select{padding:3px 6px;min-width:150px}
+.btn{padding:4px 10px;cursor:pointer}
+.btn:hover{background:#f0f0f0}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+textarea{width:100%;min-height:120px;padding:6px;font:12px/1.5 ui-monospace,Menlo,monospace;resize:vertical}
+label.chk{display:flex;gap:6px;align-items:center;margin:6px 0}
+.hint{font-size:11px;color:#777}
+.missions{display:flex;flex-wrap:wrap;gap:4px}
+.mbtn{font:inherit;border:1px solid #c4c4c4;background:#fff;border-radius:2px;padding:3px 8px;cursor:pointer}
+.mbtn[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.order{margin:8px 0 2px;padding:6px 8px;background:#fff;border:1px solid #ddd;font-weight:700}
+.camrow{display:flex;gap:4px}
+.bar{display:flex;gap:2px;margin:6px 0}
+.bar i{flex:1;height:8px;background:var(--wait);min-width:4px}
+.bar i.ok{background:var(--ok)}.bar i.run{background:var(--accent)}.bar i.ng{background:var(--ng)}
+#sum{font-weight:700}
+ol#steps{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow:auto;background:#fff;border:1px solid #ddd}
+#steps li{display:flex;gap:6px;padding:3px 8px;border-bottom:1px solid #eee;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+#steps li .ic{width:1.2em;text-align:center}
+#steps li.ok .ic{color:var(--ok)}
+#steps li.run{background:#e8f1fc}
+#steps li.ng{color:var(--ng);background:#fdecec}
+#steps li.ng div{font-family:"Hiragino Sans","Noto Sans JP",sans-serif}
+#steps li.skip,#steps li.notrun{color:#999}
+.code{font-family:inherit}
+.ms{display:flex;flex-direction:column;gap:3px}
+.ms span{padding:2px 8px;background:#fff;border:1px solid #ddd;color:#888}
+.ms span.on{color:var(--ok);border-color:var(--ok);font-weight:700}
+.fn{font:12px/1.8 ui-monospace,Menlo,monospace;background:#fff;border:1px solid #ddd;padding:4px 8px}
+#banner{display:none}
+@media (max-width:800px){.app{flex-direction:column}.scene{flex:none;height:56vh}.panel{width:auto;border-left:0;border-top:1px solid #cfcfcf}}
+</style>
+</head>
+<body>
+<div class="titlebar">ロボットを動かそう！ ミニシミュレータ<span class="dots">⋮</span></div>
+<div class="app">
+  <div class="scene">
+    <div id="view"></div>
+    <div id="toast" class="toast"></div>
+    <div class="camtb">
+      <button data-cam="persp" class="on" title="全体を見る">全体</button><button data-cam="top" title="真上から">真上</button><button data-cam="follow" title="ロボットを追いかける">追従</button><button data-cam="eye" title="ロボットのカメラ映像">ロボット目線</button>
+    </div>
+    <div class="help">左ドラッグ: 回転　右ドラッグ / Shift+ドラッグ: 移動　ホイール: 拡大　ダブルクリック: そこを見る<br>（ロボット目線ではドラッグで首を振る）</div>
+    <div class="rtf" id="status"></div>
+  </div>
+  <div class="panel">
+    <details class="sec hl" open><summary>ミッション</summary><div class="body">
+      <div class="missions" id="missions"></div>
+      <div class="order" id="order"></div>
+      <label class="chk"><input type="checkbox" id="kb"> 現場知識（部屋の情報）をプロンプトに付ける</label>
+      <button class="btn pri" id="copyPrompt">ChatGPT用プロンプトをコピー</button>
+      <div class="hint" id="copyMsg"></div>
+      <details><summary class="hint" style="cursor:pointer;margin-top:4px">プロンプトの中身を見る</summary>
+        <textarea id="promptView" readonly style="min-height:180px;margin-top:4px"></textarea></details>
+    </div></details>
+    <details class="sec" open><summary>行動コマンド</summary><div class="body">
+      <textarea id="code" placeholder="ChatGPTの答えを貼り付け&#10;move(リビング)&#10;find(みかん)&#10;..."></textarea>
+      <div class="runrow">
+        <button class="runbtn" id="run" title="実行"><span class="rb">▶</span>開始</button>
+        <button class="runbtn sub" id="reset" title="最初に戻す"><span class="rb">↺</span>巻き戻し</button>
+      </div>
+      <div class="hint">1行に1命令。説明文は無視されます。</div>
+      <div class="fn" style="margin-top:6px">move(場所)　find(物)　grasp(物)<br>put(家具)　pass(人)　say(言葉)<br>open(家具)　close(家具)　wipe(家具)</div>
+      <div class="hint">腕は1本、いちどに1つだけ。find してから grasp。物を持ったまま扉は開け閉めできない。</div>
+    </div></details>
+    <details class="sec" open><summary>実行ログ</summary><div class="body">
+      <div id="sum"></div>
+      <div class="bar" id="bar"></div>
+      <ol id="steps"></ol>
+      <div id="banner"></div>
+    </div></details>
+    <details class="sec" open><summary>ミッションの進み具合</summary><div class="body">
+      <div class="ms" id="ms"></div>
+    </div></details>
+    <details class="sec"><summary>シミュレーション設定</summary><div class="body">
+      <div class="fld"><span>速さ</span><select id="speed"><option value="0.5">ゆっくり</option><option value="1" selected>ふつう</option><option value="2.2">はやい</option></select></div>
+      
+    </div></details>
+  </div>
+</div>
+<script>
+"use strict";
+// ====== 世界の定義（このページ内で固定。貼り付けた文章は「データ」として読むだけで、実行コードとしては扱いません） ======
+const ROOMS = ["リビング","キッチン","寝室","ダイニング"];
+const FURN  = {"リビング":["テーブル","ソファ"],"キッチン":["冷蔵庫","カウンター"],"寝室":["ベッド"],"ダイニング":["ダイニングテーブル"]};
+const FURN_ROOM = {}; for (const r of ROOMS) for (const f of FURN[r]) FURN_ROOM[f]=r;
+const ICON = {"みかん":"🍊","リンゴ":"🍎","コップ":"🥛","ジュース":"🧃","布巾":"🧽"};
+const PERSON="主人", PERSON_ROOM="リビング";
+const FUNCS=["move","find","grasp","put","pass","open","close","wipe","say"];
+const INIT_OBJ={"みかん":"テーブル","リンゴ":"ベッド","コップ":"ダイニングテーブル","ジュース":"冷蔵庫","布巾":"カウンター"};
+
+// 見取り図（座標は SVG の座標）
+const ROOM_RECT={"リビング":[20,20,280,200],"キッチン":[300,20,280,200],"寝室":[20,220,280,200],"ダイニング":[300,220,280,200]};
+const SPOT={"リビング":[150,115],"キッチン":[440,115],"寝室":[205,320],"ダイニング":[440,268]};
+const DOOR={"リビング|キッチン":[300,120],"リビング|寝室":[150,220],"キッチン|ダイニング":[440,220],"寝室|ダイニング":[300,320]};
+const ADJ={"リビング":["キッチン","寝室"],"キッチン":["リビング","ダイニング"],"寝室":["リビング","ダイニング"],"ダイニング":["キッチン","寝室"]};
+const FURN_RECT={"テーブル":[60,140,90,50],"ソファ":[180,30,100,40],"冷蔵庫":[510,30,50,50],"カウンター":[330,30,150,30],"ベッド":[40,300,100,100],"ダイニングテーブル":[380,300,120,80]};
+const PERSON_POS=[240,100];
+
+const MISSIONS=[
+ {label:"ミッション1",order:"リビングのテーブルにあるみかんを取って、主人に渡して",start:"キッチン",
+  goal:s=>s.obj["みかん"]==="@主人",
+  ms:[["みかんを手に取る",s=>s.obj["みかん"]!=="テーブル"],["主人に渡す",s=>s.obj["みかん"]==="@主人"]]},
+ {label:"ミッション2",order:"寝室のベッドにあるリンゴを取って、リビングのテーブルに置いて",start:"リビング",
+  goal:s=>s.obj["リンゴ"]==="テーブル",
+  ms:[["リンゴを手に取る",s=>s.obj["リンゴ"]!=="ベッド"],["リビングまで運ぶ",s=>(s.held==="リンゴ"&&s.loc==="リビング")||s.obj["リンゴ"]==="テーブル"],["テーブルに置く",s=>s.obj["リンゴ"]==="テーブル"]]},
+ {label:"ミッション3",order:"ダイニングのコップを、キッチンのカウンターに持って行って",start:"リビング",
+  goal:s=>s.obj["コップ"]==="カウンター",
+  ms:[["コップを手に取る",s=>s.obj["コップ"]!=="ダイニングテーブル"],["キッチンまで運ぶ",s=>(s.held==="コップ"&&s.loc==="キッチン")||s.obj["コップ"]==="カウンター"],["カウンターに置く",s=>s.obj["コップ"]==="カウンター"]]},
+ {label:"🧃 冷蔵庫",order:"冷蔵庫のジュースを主人に「どうぞ」と言って渡して。冷蔵庫は閉めておいてね",start:"リビング",
+  goal:s=>s.obj["ジュース"]==="@主人"&&!s.fridgeOpen&&s.said.length>0,
+  ms:[["冷蔵庫を開ける",s=>s.everOpen],["ジュースを手に取る",s=>s.obj["ジュース"]!=="冷蔵庫"],["冷蔵庫を閉める",s=>s.everOpen&&!s.fridgeOpen&&s.obj["ジュース"]!=="冷蔵庫"],["主人に渡す",s=>s.obj["ジュース"]==="@主人"],["声をかける",s=>s.said.length>0]]},
+ {label:"🧽 おそうじ",order:"ダイニングテーブルが汚れているので布巾で拭いて、布巾はカウンターに戻しておいて",start:"リビング",
+  goal:s=>s.clean["ダイニングテーブル"]&&s.obj["布巾"]==="カウンター",
+  ms:[["布巾を手に取る",s=>s.obj["布巾"]!=="カウンター"||s.clean["ダイニングテーブル"]],["テーブルを拭く",s=>!!s.clean["ダイニングテーブル"]],["布巾を戻す",s=>s.clean["ダイニングテーブル"]&&s.obj["布巾"]==="カウンター"]]},
+ {label:"💀 難関",order:"みかんとリンゴを、両方ダイニングテーブルに置いて（腕は1本だけ！）",start:"キッチン",
+  goal:s=>s.obj["みかん"]==="ダイニングテーブル"&&s.obj["リンゴ"]==="ダイニングテーブル",
+  ms:[["みかんを手に取る",s=>s.obj["みかん"]!=="テーブル"],["みかんを置く",s=>s.obj["みかん"]==="ダイニングテーブル"],["リンゴを手に取る",s=>s.obj["リンゴ"]!=="ベッド"],["リンゴを置く",s=>s.obj["リンゴ"]==="ダイニングテーブル"]]}
+];
+
+let mission=MISSIONS[0], state, pos, heading=0, trail=[], reached=[], steps=[], running=false, runToken=0;
+const $=id=>document.getElementById(id);
+function el(tag,cls,text){const e=document.createElement(tag); if(cls)e.className=cls; if(text!==undefined)e.textContent=text; return e;}
+function newState(){return {loc:mission.start,held:null,found:null,obj:Object.assign({},INIT_OBJ),fridgeOpen:false,everOpen:false,clean:{},said:[]};}
+
+// ====== 3Dシミュレータ（Gazebo風） ======
+// 見取り図の座標(px) → 3D座標(m)：50px = 1m
+const W=(x,y)=>[(x-300)/50,(y-220)/50];
+const FURN_H={"テーブル":0.45,"ソファ":0.42,"冷蔵庫":1.75,"カウンター":0.9,"ベッド":0.5,"ダイニングテーブル":0.72};
+const OBJ_COL={"みかん":0xff8a00,"リンゴ":0xc8161d,"コップ":0xe6f0f5};
+let fridgeDoor,stain,sayLabel=null,labels=[];
+const personYaw=-Math.atan2(115-100,150-240);
+let has3d=false,R,scene,cam,robot,arm,head,objMesh={},trailGeo,trailLine3,fxList=[],failMark,camMode="persp";
+let orb={th:-0.7,ph:0.95,r:11.5,tx:0,tz:0.3},eye={yaw:0,pitch:-0.25};
+const DEF_ORB=()=>({th:-0.7,ph:0.95,r:11.5,tx:0,tz:0.3});
+function mat(col,o){return new THREE.MeshStandardMaterial(Object.assign({color:col,roughness:0.75,metalness:0.05},o||{}));}
+function mesh(geo,m,x,y,z,parent){const k=new THREE.Mesh(geo,m);k.position.set(x||0,y||0,z||0);(parent||scene).add(k);return k;}
+function box(w,h,d,col,x,y,z,parent,o){return mesh(new THREE.BoxGeometry(w,h,d),mat(col,o),x,y,z,parent);}
+function cyl(rt,rb,h,col,x,y,z,parent,o,seg){return mesh(new THREE.CylinderGeometry(rt,rb,h,seg||28),mat(col,o),x,y,z,parent);}
+function sph(r,col,x,y,z,parent,o){return mesh(new THREE.SphereGeometry(r,24,16),mat(col,o),x,y,z,parent);}
+// カプセル（r128にはCapsuleGeometryがないので円柱＋球で作る）
+function capsule(r,len,col,parent,o){const g=new THREE.Group();const m=mat(col,o);
+  mesh(new THREE.CylinderGeometry(r,r,len,20),m,0,0,0,g);mesh(new THREE.SphereGeometry(r,20,12),m,0,len/2,0,g);mesh(new THREE.SphereGeometry(r,20,12),m,0,-len/2,0,g);
+  (parent||scene).add(g);return g;}
+// 2点を結ぶカプセル（手足用）
+function limb(a,b,r,col,parent){const g=capsule(r,new THREE.Vector3().subVectors(b,a).length(),col,parent);
+  g.position.copy(a).add(b).multiplyScalar(0.5);g.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3().subVectors(b,a).normalize());return g;}
+function textSprite(text,size,color,bg){
+  const c=document.createElement("canvas"),g=c.getContext("2d");const fs=48;g.font="bold "+fs+"px sans-serif";
+  const w=Math.ceil(g.measureText(text).width)+24;c.width=w;c.height=fs+20;
+  g.font="bold "+fs+"px sans-serif";if(bg){g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);}
+  g.fillStyle=color||"#222";g.textBaseline="middle";g.fillText(text,12,c.height/2);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+  sp.scale.set(size*c.width/c.height,size,1);sp.renderOrder=10;return sp;
+}
+function woodTex(base){ // 木目テクスチャ（canvasで生成）
+  const c=document.createElement("canvas");c.width=256;c.height=256;const g=c.getContext("2d");
+  g.fillStyle=base;g.fillRect(0,0,256,256);
+  for(let i=0;i<60;i++){g.strokeStyle="rgba(60,35,15,"+(0.05+Math.random()*0.12)+")";g.lineWidth=1+Math.random()*2;g.beginPath();
+    const y=Math.random()*256;g.moveTo(0,y);for(let x=0;x<=256;x+=16)g.lineTo(x,y+Math.sin(x/40+i)*3);g.stroke();}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
+}
+function tileTex(){
+  const c=document.createElement("canvas");c.width=128;c.height=128;const g=c.getContext("2d");
+  g.fillStyle="#f3f3f1";g.fillRect(0,0,128,128);g.strokeStyle="#d2d2cf";g.lineWidth=2;g.strokeRect(1,1,126,126);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
+}
+// ---- HSR（Toyota Human Support Robot）風モデル ----
+// 関節：arm_lift（胴体の昇降）/ arm_flex（肩）/ wrist_flex（手首）
+let lift,shoulder,wrist,tipLocal=null;
+const ARM={L1:0.345,shoulderY:0.69,shoulderX:0.13};
+let armCur={lift:0,flex:-Math.PI/2,wrist:Math.PI/2},armTgt={lift:0,flex:-Math.PI/2,wrist:Math.PI/2};
+const POSE_STOW={lift:0,flex:-Math.PI/2,wrist:Math.PI/2};
+const POSE_CARRY={lift:0.12,flex:-0.55,wrist:0.55};
+function buildRobot(){
+  const WHITE=0xf4f4f2,BLACK=0x1e1e1e,DGREY=0x3c3c3c,LGREY=0xc9c9c9;
+  const SH={roughness:0.35,metalness:0.05};
+  robot=new THREE.Group();
+  // --- 台車（直径43cm）---
+  cyl(0.218,0.218,0.1,BLACK,0,0.06,0,robot,{roughness:0.85});                 // バンパー
+  cyl(0.212,0.218,0.17,WHITE,0,0.195,0,robot,SH);                            // 本体
+  cyl(0.19,0.212,0.025,LGREY,0,0.292,0,robot,SH);                            // 天面
+  const sl=new THREE.Mesh(new THREE.CylinderGeometry(0.2195,0.2195,0.035,32,1,true,-0.9,1.8),mat(0x080808,{roughness:0.4}));sl.position.y=0.115;robot.add(sl); // 前面LiDAR窓
+  for(const sz of[-1,1]){const w=cyl(0.045,0.045,0.035,0x111111,0,0.045,sz*0.16,robot);w.rotation.x=Math.PI/2;}
+  // --- 胴体の固定部（白い柱）---
+  box(0.16,0.42,0.17,WHITE,-0.07,0.5,0,robot,SH);
+  box(0.162,0.02,0.172,LGREY,-0.07,0.3,0,robot);
+  // --- 昇降部（arm_liftで上下）---
+  lift=new THREE.Group();robot.add(lift);
+  box(0.12,0.42,0.13,0xe2e2e0,-0.07,0.5,0,lift,SH);                           // 伸縮する内側の柱
+  box(0.2,0.2,0.2,DGREY,-0.05,0.74,0,lift,{roughness:0.5});                  // 胴（肩ブロック）
+  box(0.12,0.12,0.205,BLACK,0.06,0.69,0,lift,{roughness:0.5});               // 肩ハウジング
+  cyl(0.03,0.03,0.12,WHITE,-0.06,0.9,0,lift,SH);                             // 首
+  // 頭（パン・チルト）
+  head=new THREE.Group();head.position.set(-0.05,1.0,0);lift.add(head);
+  box(0.15,0.12,0.24,BLACK,0.01,0,0,head,{roughness:0.45});
+  box(0.11,0.02,0.2,WHITE,-0.005,0.07,0,head,SH);                            // 頭頂カバー
+  for(const sz of[-1,1]){const l=cyl(0.016,0.02,0.02,0x050505,0.09,0.0,sz*0.07,head,{metalness:0.7,roughness:0.15});l.rotation.z=Math.PI/2;
+    const g=cyl(0.008,0.008,0.003,0x3355aa,0.101,0.0,sz*0.07,head,{metalness:0.9,roughness:0.05,emissive:0x112244});g.rotation.z=Math.PI/2;} // ステレオカメラ
+  const wc=cyl(0.012,0.012,0.02,0x050505,0.09,-0.035,0,head,{metalness:0.7,roughness:0.15});wc.rotation.z=Math.PI/2;              // 広角カメラ
+  box(0.05,0.035,0.19,0x161616,0.03,0.098,0,head);                           // RGB-Dセンサ
+  for(const sz of[-0.05,0.04,0.065]){const l=cyl(0.007,0.007,0.004,0x223366,0.056,0.098,sz,head,{metalness:0.8,roughness:0.1});l.rotation.z=Math.PI/2;}
+  box(0.003,0.012,0.04,0x2f8fff,0.087,-0.055,0,head,{emissive:0x2f8fff,emissiveIntensity:0.9}); // ステータスLED
+  // 腕（arm_flex → 上腕 → wrist_flex → ハンド）
+  shoulder=new THREE.Group();shoulder.position.set(ARM.shoulderX,ARM.shoulderY,0);lift.add(shoulder);
+  const j1=cyl(0.055,0.055,0.11,BLACK,0,0,0,shoulder,{roughness:0.5});j1.rotation.x=Math.PI/2;
+  box(ARM.L1-0.06,0.075,0.085,WHITE,ARM.L1/2,0,0,shoulder,SH);
+  box(ARM.L1-0.1,0.012,0.087,LGREY,ARM.L1/2,0.03,0,shoulder);
+  wrist=new THREE.Group();wrist.position.set(ARM.L1,0,0);shoulder.add(wrist);
+  const j2=cyl(0.045,0.045,0.1,BLACK,0,0,0,wrist,{roughness:0.5});j2.rotation.x=Math.PI/2;
+  box(0.07,0.07,0.08,DGREY,0.06,0,0,wrist);
+  box(0.06,0.09,0.11,WHITE,0.115,0,0,wrist,SH);                              // 手のひら
+  const sc=cyl(0.016,0.02,0.03,0x222222,0.13,-0.055,0,wrist);              // 吸引パッド
+  for(const sz of[-1,1]){box(0.1,0.022,0.018,BLACK,0.19,0,sz*0.035,wrist,{roughness:0.6});box(0.04,0.024,0.006,0xeeeeee,0.22,0,sz*0.025,wrist,{roughness:0.9});} // 指
+  tipLocal=new THREE.Vector3(0.21,0,0);arm=wrist;arm.userData.tip=tipLocal;
+  applyArm();
+  scene.add(robot);
+}
+function applyArm(){lift.position.y=armCur.lift;shoulder.rotation.z=armCur.flex;wrist.rotation.z=armCur.wrist;}
+function stepArm(dt){
+  let moving=false;
+  for(const k of["lift","flex","wrist"]){const d=armTgt[k]-armCur[k];const mx=(k==="lift"?0.45:2.4)*spd()*dt;
+    if(Math.abs(d)>1e-3){moving=true;armCur[k]+=Math.max(-mx,Math.min(mx,d));}else armCur[k]=armTgt[k];}
+  applyArm();return moving;
+}
+function armTo(p,token){armTgt=Object.assign({},p);
+  if(!has3d)return Promise.resolve(true);
+  return new Promise(res=>{const t0=performance.now();(function w(){if(token!==undefined&&token!==runToken)return res(false);
+    const done=["lift","flex","wrist"].every(k=>Math.abs(armTgt[k]-armCur[k])<1e-3);
+    if(done||performance.now()-t0>6000)return res(true);requestAnimationFrame(w);})();});
+}
+// 手先の高さ h(m) に届く姿勢（前方へ水平に伸ばす。低い所は肩を下げる）
+function reachPose(h){
+  const s0=ARM.shoulderY;
+  if(h>=s0)return {lift:Math.min(0.345,h-s0),flex:0,wrist:0};
+  const fl=Math.asin(Math.max(-0.95,(h-s0)/ARM.L1));return {lift:0,flex:fl,wrist:-fl};
+}
+// ---- 人 ----
+function buildPerson(){
+  const [px,pz]=W(PERSON_POS[0],PERSON_POS[1]);const p=new THREE.Group();
+  const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+  const SKIN=0xe8bc98,SHIRT=0xd98a2b,PANTS=0x2f3f5c,SHOE=0x222222,HAIR=0x2a1d14;
+  for(const s of[-1,1]){limb(V(0,0.92,s*0.09),V(0,0.5,s*0.095),0.065,PANTS,p);limb(V(0,0.5,s*0.095),V(0.02,0.1,s*0.1),0.055,PANTS,p);
+    box(0.24,0.07,0.1,SHOE,0.06,0.035,s*0.1,p);}
+  const torso=capsule(0.16,0.32,SHIRT,p);torso.position.set(0,1.18,0);torso.scale.set(0.8,1,1.15);
+  for(const s of[-1,1]){limb(V(0,1.38,s*0.21),V(0.03,1.08,s*0.25),0.045,SHIRT,p);limb(V(0.03,1.08,s*0.25),V(0.18,0.95,s*0.2),0.04,SKIN,p);sph(0.045,SKIN,0.2,0.94,s*0.19,p);}
+  cyl(0.05,0.055,0.08,SKIN,0,1.5,0,p);
+  sph(0.11,SKIN,0.01,1.63,0,p).scale.set(0.95,1.1,0.9);
+  const hair=sph(0.115,HAIR,-0.01,1.67,0,p);hair.scale.set(1,0.85,0.95);
+  for(const s of[-1,1])sph(0.012,0x111111,0.105,1.65,s*0.04,p);
+  p.position.set(px,0,pz);p.rotation.y=personYaw;scene.add(p);
+  const l=textSprite("主人",0.26,"#fff","rgba(154,95,14,0.85)");l.position.set(px,2.05,pz);scene.add(l);labels.push(l);
+}
+function buildScene(){
+  const host=$("view");
+  if(typeof THREE==="undefined"){host.textContent="3D表示を読み込めませんでした（ネットワーク制限の可能性）。命令の実行と進み具合の表示は使えます。";host.style.cssText+="display:flex;align-items:center;justify-content:center;padding:16px;color:#333";return;}
+  try{R=new THREE.WebGLRenderer({antialias:true});}catch(e){host.textContent="この端末では3D表示が使えません。命令の実行と進み具合の表示は使えます。";return;}
+  has3d=true;
+  R.setPixelRatio(Math.min(window.devicePixelRatio||1,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+  R.outputEncoding=THREE.sRGBEncoding;host.appendChild(R.domElement);
+  scene=new THREE.Scene();scene.background=new THREE.Color(0xdcdcdc);
+  cam=new THREE.PerspectiveCamera(45,4/3,0.03,200);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x9a9a9a,0.65));
+  const sun=new THREE.DirectionalLight(0xffffff,0.85);sun.position.set(4,10,6);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:1,far:30});sun.shadow.bias=-0.0005;scene.add(sun);
+  // 地面とグリッド
+  const gnd=mesh(new THREE.PlaneGeometry(80,80),mat(0xd6d6d6,{roughness:1}));gnd.rotation.x=-Math.PI/2;
+  const grid=new THREE.GridHelper(80,80,0xaaaaaa,0xbdbdbd);grid.position.y=0.002;scene.add(grid);
+  // 床（タイル）
+  const tt=tileTex();tt.repeat.set(11.2/0.5,8/0.5);
+  const fl=mesh(new THREE.PlaneGeometry(11.2,8),new THREE.MeshStandardMaterial({map:tt,roughness:0.6}),0,0.006,0);fl.rotation.x=-Math.PI/2;
+  // 寝室とリビングは木の床
+  for(const r of["リビング","寝室"]){const [x,y,w,h]=ROOM_RECT[r];const [cx,cz]=W(x+w/2,y+h/2);
+    const wt=woodTex("#b8946a");wt.repeat.set(3,3);const f=mesh(new THREE.PlaneGeometry(w/50,h/50),new THREE.MeshStandardMaterial({map:wt,roughness:0.7}),cx,0.008,cz);f.rotation.x=-Math.PI/2;}
+  for(const r of ROOMS){const [x,y,w,h]=ROOM_RECT[r];const [cx,cz]=W(x+w/2,y+h/2);
+    const lab=textSprite(r,0.32,"#fff","rgba(70,70,70,0.7)");lab.position.set(cx,1.45,cz);scene.add(lab);labels.push(lab);}
+  // 壁
+  const WH=1.0,WT=0.12;
+  const walls=[[20,20,580,20],[20,420,580,420],[20,20,20,420],[580,20,580,420],[300,20,300,100],[300,140,300,300],[300,340,300,420],[20,220,130,220],[170,220,420,220],[460,220,580,220]];
+  for(const [x1,y1,x2,y2] of walls){const [a,b]=W(x1,y1),[c,d]=W(x2,y2);
+    box(Math.abs(c-a)+WT,WH,Math.abs(d-b)+WT,0xb8b8b8,(a+c)/2,WH/2,(b+d)/2);
+    box(Math.abs(c-a)+WT+0.002,0.02,Math.abs(d-b)+WT+0.002,0x6a6a6a,(a+c)/2,WH,(b+d)/2);}
+  // 家具
+  const WOOD=woodTex("#8b6a4a");
+  for(const f in FURN_RECT){const [x,y,w,h]=FURN_RECT[f];const [cx,cz]=W(x+w/2,y+h/2);const H=FURN_H[f];const fw=w/50,fd=h/50;
+    if(f==="ソファ"){const C=0x6f7d8c;box(fw,0.2,fd,0x4f5a66,cx,0.15,cz);
+      for(const i of[-1,1])box(fw/2-0.04,0.12,fd-0.18,C,cx+i*fw/4,0.31,cz+0.06,null,{roughness:0.95});
+      box(fw,0.42,0.16,C,cx,0.42,cz-fd/2+0.08,null,{roughness:0.95});
+      for(const s of[-1,1])box(0.12,0.32,fd,C,cx+s*(fw/2-0.06),0.33,cz,null,{roughness:0.95});}
+    else if(f==="ベッド"){box(fw,0.3,fd,0x6b4e33,cx,0.15,cz,null,{map:WOOD});box(fw,0.75,0.06,0x6b4e33,cx,0.375,cz-fd/2+0.03,null,{map:WOOD});
+      box(fw-0.06,0.18,fd-0.1,0xf4f4f4,cx,0.39,cz+0.03,null,{roughness:0.95});
+      box(fw-0.06,0.05,fd*0.62,0x7a9cc6,cx,0.5,cz+fd*0.17,null,{roughness:0.95});
+      box(fw-0.3,0.1,0.28,0xffffff,cx,0.53,cz-fd/2+0.28,null,{roughness:0.95});}
+    else if(f.indexOf("テーブル")>=0){box(fw,0.045,fd,0xffffff,cx,H,cz,null,{map:WOOD,roughness:0.5});
+      for(const sx of[-1,1])for(const sz of[-1,1])box(0.05,H,0.05,0x5a4028,cx+sx*(fw/2-0.06),H/2,cz+sz*(fd/2-0.06));
+      if(f==="ダイニングテーブル"){stain=new THREE.Group();scene.add(stain);
+        for(const [ox,oz,r] of[[0.35,0.15,0.14],[0.48,0.05,0.08],[0.28,-0.1,0.06]]){const d=mesh(new THREE.CircleGeometry(r,24),new THREE.MeshStandardMaterial({color:0x4a2c12,transparent:true,opacity:0.75,roughness:1}),cx+ox,H+0.024,cz+oz,stain);d.rotation.x=-Math.PI/2;}}}
+    else if(f==="冷蔵庫"){const FC=0xeef0f2,T=0.03;
+      box(fw,H,T,FC,cx,H/2,cz-fd/2+T/2,null,{roughness:0.3});for(const sx of[-1,1])box(T,H,fd-0.04,FC,cx+sx*(fw/2-T/2),H/2,cz-0.02,null,{roughness:0.3});
+      box(fw,T,fd-0.04,FC,cx,H-T/2,cz-0.02,null,{roughness:0.3});box(fw,0.08,fd-0.04,FC,cx,0.04,cz-0.02,null,{roughness:0.3});
+      box(fw-2*T,0.01,fd-0.08,0xd8e6ee,cx,0.9,cz-0.03,null,{transparent:true,opacity:0.6});
+      box(fw-2*T,H-0.12,0.005,0xe8f4ff,cx,H/2,cz-fd/2+T+0.005,null,{emissive:0xbfdfff,emissiveIntensity:0.25});
+      fridgeDoor=new THREE.Group();fridgeDoor.position.set(cx+fw/2,0,cz+fd/2-0.02);scene.add(fridgeDoor);
+      box(fw,H,0.04,FC,-fw/2,H/2,0.02,fridgeDoor,{roughness:0.3,metalness:0.15});box(fw+0.002,0.01,0.042,0xb0b0b0,-fw/2,1.15,0.02,fridgeDoor);
+      box(0.02,0.35,0.03,0x999999,-fw+0.06,1.4,0.055,fridgeDoor,{metalness:0.8,roughness:0.3});box(0.02,0.35,0.03,0x999999,-fw+0.06,0.8,0.055,fridgeDoor,{metalness:0.8,roughness:0.3});}
+    else if(f==="カウンター"){box(fw,H-0.04,fd,0xf0ece4,cx,(H-0.04)/2,cz);box(fw+0.02,0.04,fd+0.02,0x4a4a4a,cx,H-0.02,cz,null,{roughness:0.3});
+      for(let i=-1;i<=1;i++)box(0.12,0.015,0.01,0x999999,cx+i*fw/3,H-0.15,cz+fd/2+0.005,null,{metalness:0.8});}
+    const lab=textSprite(f,0.2,"#222","rgba(255,255,255,0.8)");lab.position.set(cx,Math.max(H,0.6)+0.4,cz);scene.add(lab);labels.push(lab);}
+  buildPerson();buildRobot();
+  // 物
+  for(const k in INIT_OBJ){let m;
+    if(k==="コップ")m=mesh(new THREE.CylinderGeometry(0.045,0.038,0.11,24,1,true),mat(OBJ_COL[k],{transparent:true,opacity:0.75,roughness:0.1,side:THREE.DoubleSide}));
+    else if(k==="リンゴ"){m=sph(0.055,OBJ_COL[k],0,0,0,null,{roughness:0.35});m.scale.y=0.9;cyl(0.004,0.004,0.03,0x4a3018,0,0.055,0,m);}
+    else if(k==="ジュース"){m=box(0.07,0.14,0.05,0x3fae49);box(0.072,0.05,0.052,0xffd23f,0,0.02,0,m);cyl(0.006,0.006,0.03,0xffffff,0.02,0.08,0,m);}
+    else if(k==="布巾"){m=box(0.18,0.02,0.12,0x3a8fd8,0,0,0,null,{roughness:1});}
+    else {m=sph(0.05,OBJ_COL[k],0,0,0,null,{roughness:0.8});m.scale.y=0.85;sph(0.01,0x3a7a2a,0,0.045,0,m);}
+    objMesh[k]=m;}
+  scene.traverse(o=>{if(o.isMesh&&o!==gnd){o.castShadow=true;o.receiveShadow=true;}});gnd.receiveShadow=true;
+  // 軌跡
+  trailGeo=new THREE.BufferGeometry();trailLine3=new THREE.Line(trailGeo,new THREE.LineBasicMaterial({color:0x1f5fe0}));scene.add(trailLine3);
+  failMark=textSprite("✗ ここで失敗",0.36,"#fff","rgba(200,55,45,0.92)");failMark.visible=false;scene.add(failMark);
+  setupControls(host);
+  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;R.setSize(w,h,false);R.domElement.style.width="100%";R.domElement.style.height="100%";cam.aspect=w/h;cam.updateProjectionMatrix();}
+  window.addEventListener("resize",resize);if(window.ResizeObserver)new ResizeObserver(resize).observe(host);resize();
+  let lastT=performance.now();
+  (function loop(){requestAnimationFrame(loop);const nt=performance.now();stepArm(Math.min((nt-lastT)/1000,0.1));lastT=nt;robot.updateMatrixWorld(true);updateHeld();updateCamera();
+    for(const l of labels)l.visible=camMode!=="eye"&&cam.position.distanceTo(l.position)>2.6;
+    if(fridgeDoor){const tgt=state&&state.fridgeOpen?1.75:0;fridgeDoor.rotation.y+=(tgt-fridgeDoor.rotation.y)*0.12;}
+    if(sayLabel&&pos){const [x,z]=W(pos[0],pos[1]);sayLabel.position.set(x,1.6,z);}
+    const now=performance.now();
+    fxList=fxList.filter(f=>{const k=(now-f.t0)/f.D;if(k>=1){scene.remove(f.m);return false;}const s=1+Math.min(k*2,1)*6;f.inner.scale.set(s,s,1);f.inner.material.opacity=.5*(1-Math.max(0,k-.5)*2);return true;});
+    R.render(scene,cam);})();
+}
+// ---- カメラ操作：左ドラッグ=回転、右ドラッグ/Shift+ドラッグ=平行移動、ホイール=拡大、ダブルクリック=そこを注視 ----
+function setupControls(host){
+  const c=R.domElement;let drag=null;
+  c.addEventListener("contextmenu",e=>e.preventDefault());
+  c.addEventListener("pointerdown",e=>{drag={x:e.clientX,y:e.clientY,pan:e.button===2||e.button===1||e.shiftKey};c.setPointerCapture(e.pointerId);c.style.cursor="grabbing";
+    if(camMode==="top"&&!drag.pan)setCam("persp",true);});
+  c.addEventListener("pointermove",e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+    if(camMode==="eye"){eye.yaw-=dx*0.006;eye.pitch=Math.max(-1.2,Math.min(0.8,eye.pitch-dy*0.006));return;}
+    if(drag.pan){if(camMode==="follow")setCam("persp",true);const k=orb.r*0.0016;const s=Math.sin(orb.th),co=Math.cos(orb.th);
+      orb.tx-=(dx*co-dy*s*Math.cos(orb.ph)*0+dy*s)*k;orb.tz-=(-dx*s+dy*co)*k;}
+    else{orb.th-=dx*0.007;orb.ph=Math.max(0.05,Math.min(1.5,orb.ph-dy*0.007));}});
+  c.addEventListener("pointerup",()=>{drag=null;c.style.cursor="";});
+  c.addEventListener("wheel",e=>{e.preventDefault();if(camMode==="eye"){cam.fov=Math.max(25,Math.min(90,cam.fov*(e.deltaY>0?1.08:0.92)));cam.updateProjectionMatrix();return;}
+    orb.r=Math.max(1.2,Math.min(35,orb.r*(e.deltaY>0?1.1:0.9)));},{passive:false});
+  c.addEventListener("dblclick",e=>{if(camMode==="eye")return;const r=c.getBoundingClientRect();
+    const ray=new THREE.Raycaster();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);
+    const hit=ray.intersectObjects(scene.children,true).find(h=>h.object.isMesh);
+    if(hit){if(camMode==="follow")setCam("persp",true);orb.tx=hit.point.x;orb.tz=hit.point.z;orb.r=Math.max(2,orb.r*0.6);}});
+  document.querySelectorAll("[data-cam]").forEach(b=>b.onclick=()=>setCam(b.dataset.cam));
+}
+function setCam(m,keep){camMode=m;
+  document.querySelectorAll("[data-cam]").forEach(b=>b.classList.toggle("on",b.dataset.cam===m));
+  if(keep)return;
+  if(m==="persp")orb=DEF_ORB();
+  if(m==="top")orb={th:0,ph:0.01,r:12.5,tx:0,tz:0};
+  if(m==="follow"){orb.r=3.2;orb.ph=1.0;}
+  if(m==="eye"){eye={yaw:0,pitch:-0.12};}
+  if(cam&&m!=="eye"&&cam.fov!==45){cam.fov=45;cam.updateProjectionMatrix();}
+  if(cam&&m==="eye"){cam.fov=70;cam.updateProjectionMatrix();}
+}
+function updateCamera(){
+  if(camMode==="eye"&&pos){
+    const v=new THREE.Vector3(0.1,0.02,0);head.localToWorld(v);robot.visible=false;
+    const yaw=-heading+eye.yaw;cam.position.copy(v);
+    cam.lookAt(v.x+Math.cos(yaw)*Math.cos(eye.pitch),v.y+Math.sin(eye.pitch),v.z-Math.sin(yaw)*Math.cos(eye.pitch));
+    head.rotation.y=eye.yaw;head.rotation.z=eye.pitch+0.25;return;}
+  head.rotation.set(0,0,0);robot.visible=true;
+  let tx=orb.tx,tz=orb.tz;
+  if(camMode==="follow"&&pos){const [x,z]=W(pos[0],pos[1]);tx=x;tz=z;}
+  cam.position.set(tx+orb.r*Math.sin(orb.ph)*Math.sin(orb.th),0.4+orb.r*Math.cos(orb.ph),tz+orb.r*Math.sin(orb.ph)*Math.cos(orb.th));
+  cam.lookAt(tx,0.4,tz);
+}
+// 家具ごとに「ロボットが立つ位置」と「物を置く位置」を計算（見取り図座標）
+const SPOTS={};
+(function(){
+  for(const f in FURN_RECT){const [x,y,w,h]=FURN_RECT[f];const S=SPOT[FURN_ROOM[f]];
+    let N=[Math.max(x,Math.min(x+w,S[0])),Math.max(y,Math.min(y+h,S[1]))],d=[S[0]-N[0],S[1]-N[1]];
+    if(f==="冷蔵庫"){N=[x+w/2,y+h];d=[0,1];}
+    if(f==="ベッド"){N=[x+w,y+h/2];d=[1,0];}
+    if(f==="テーブル"){N=[x+w/2,y];d=[0,-1];}
+    const L=Math.hypot(d[0],d[1])||1;d=[d[0]/L,d[1]/L];
+    SPOTS[f]={A:[N[0]+d[0]*24,N[1]+d[1]*24],P:f==="冷蔵庫"?[x+w/2,y+h/2]:[N[0]-d[0]*9,N[1]-d[1]*9],t:[-d[1],d[0]]};}
+  const S=SPOT[PERSON_ROOM];let d=[S[0]-PERSON_POS[0],S[1]-PERSON_POS[1]];const L=Math.hypot(d[0],d[1]);d=[d[0]/L,d[1]/L];
+  SPOTS["@主人"]={A:[PERSON_POS[0]+d[0]*34,PERSON_POS[1]+d[1]*34],P:[PERSON_POS[0]+d[0]*10,PERSON_POS[1]+d[1]*10],t:[-d[1],d[0]]};
+})();
+async function approach(key,token){
+  if(!has3d)return true;const sp=SPOTS[key];if(!sp)return true;
+  if(Math.hypot(pos[0]-sp.A[0],pos[1]-sp.A[1])>3){const ok=await animatePoints([sp.A],token);if(!ok)return false;}
+  const target=Math.atan2(sp.P[1]-sp.A[1],sp.P[0]-sp.A[0]);
+  let dh=target-heading;while(dh>Math.PI)dh-=2*Math.PI;while(dh<-Math.PI)dh+=2*Math.PI;
+  const n=12;for(let i=0;i<n;i++){if(token!==runToken)return false;heading+=dh/n;updateRobot();await sleep(18/spd());}
+  return true;
+}
+function surfaceTop(f){return f==="ベッド"?0.53:f==="ソファ"?0.37:FURN_H[f]+0.023;}
+function renderObjects(){
+  if(!has3d)return;
+  const count={};
+  for(const k in state.obj){const at=state.obj[k],m=objMesh[k];const r=k==="コップ"?0.055:0.05;
+    m.visible=true;
+    if(at==="@hand")continue;
+    if(at==="冷蔵庫"){const [x,y,w,h]=FURN_RECT[at];const [cx,cz]=W(x+w/2,y+h/2+12);m.position.set(cx,0.985,cz);m.visible=state.fridgeOpen;continue;}
+    if(at==="@主人"){const [px,pz]=W(PERSON_POS[0],PERSON_POS[1]);const i=count.p=(count.p||0)+1;
+      const v=new THREE.Vector3(0.22,0.99,(i===1?1:-1)*0.19).applyAxisAngle(new THREE.Vector3(0,1,0),personYaw);m.position.set(px+v.x,v.y,pz+v.z);continue;}
+    const sp=SPOTS[at];const i=(count[at]=(count[at]||0)+1)-1;const off=(i%2?1:-1)*Math.ceil(i/2)*11;
+    const [px,pz]=W(sp.P[0]+sp.t[0]*off,sp.P[1]+sp.t[1]*off);m.position.set(px,surfaceTop(at)+r,pz);}
+  if(stain)stain.visible=!state.clean["ダイニングテーブル"];
+  updateHeld();
+}
+function sayBubble(text){
+  if(!has3d)return;
+  if(sayLabel){scene.remove(sayLabel);}
+  sayLabel=textSprite("💬 "+text,0.3,"#222","rgba(255,255,255,0.95)");scene.add(sayLabel);
+  const me=sayLabel;setTimeout(()=>{if(sayLabel===me){scene.remove(me);sayLabel=null;}},2600);
+}
+function updateHeld(){
+  if(!has3d||!state)return;
+  for(const k in state.obj)if(state.obj[k]==="@hand"){const m=objMesh[k];const v=arm.userData.tip.clone();arm.localToWorld(v);m.position.copy(v);}
+}
+function updateRobot(){
+  $("status").textContent="場所: "+state.loc+"　把持: "+(state.held||"なし");
+  if(!has3d)return;
+  const [x,z]=W(pos[0],pos[1]);robot.position.set(x,0,z);robot.rotation.y=-heading;
+  robot.updateMatrixWorld(true);updateHeld();
+}
+function drawTrail(){
+  if(!has3d)return;
+  const pts=[];for(const p of trail){const [x,z]=W(p[0],p[1]);pts.push(x,0.03,z);}
+  trailGeo.setAttribute("position",new THREE.Float32BufferAttribute(pts,3));trailGeo.computeBoundingSphere();
+}
+function clearFx(){if(!has3d)return;failMark.visible=false;if(sayLabel){scene.remove(sayLabel);sayLabel=null;}}
+function mark(){if(!has3d)return;const [x,z]=W(pos[0],pos[1]);failMark.position.set(x,1.65,z);failMark.visible=true;}
+function ringFx(color,D){ // find：LiDAR風の扇形
+  if(!has3d)return;
+  const m=new THREE.Mesh(new THREE.CircleGeometry(0.4,48,-Math.PI/2.2,Math.PI*2/2.2),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.45,side:THREE.DoubleSide,depthWrite:false}));
+  const [x,z]=W(pos[0],pos[1]);m.rotation.x=-Math.PI/2;m.rotation.z=-heading;m.position.set(x,0.14,z);
+  const g=new THREE.Group();g.add(m);scene.add(g);fxList.push({m:g,inner:m,t0:performance.now(),D});
+}
+
+// ====== 動きのアニメーション ======
+function spd(){return parseFloat($("speed").value)||1;}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function pathFor(from,to){
+  if(from===to)return [];
+  const prev={}; prev[from]=null; const q=[from];
+  while(q.length){const c=q.shift(); for(const n of ADJ[c]) if(!(n in prev)){prev[n]=c;q.push(n);}}
+  const rooms=[]; for(let c=to;c!==null;c=prev[c]) rooms.unshift(c);
+  const pts=[];
+  for(let i=0;i<rooms.length-1;i++){
+    const key=[rooms[i],rooms[i+1]].sort((a,b)=>ROOMS.indexOf(a)-ROOMS.indexOf(b)).join("|");
+    pts.push(DOOR[key]); pts.push(SPOT[rooms[i+1]]);
+  }
+  return pts;
+}
+function animatePoints(pts,token){
+  return new Promise(resolve=>{
+    const route=[pos.slice()].concat(pts.map(p=>p.slice()));
+    let seg=0, segPos=0, last=null;
+    const speed=240*spd();
+    function frame(now){
+      if(token!==runToken){resolve(false);return;}
+      if(last===null)last=now;
+      let dist=speed*Math.min((now-last)/1000,0.1); last=now;
+      while(dist>0&&seg<route.length-1){
+        const a=route[seg],b=route[seg+1]; const L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+        if(L<0.01){seg++;segPos=0;continue;}
+        heading=Math.atan2(b[1]-a[1],b[0]-a[0]);
+        const remain=L-segPos;
+        if(dist>=remain){dist-=remain;seg++;segPos=0;pos=b.slice();}
+        else{segPos+=dist;dist=0;const t=segPos/L;pos=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];}
+        const lp=trail[trail.length-1]; if(!lp||Math.hypot(pos[0]-lp[0],pos[1]-lp[1])>5)trail.push(pos.slice());
+      }
+      updateRobot(); drawTrail();
+      if(seg>=route.length-1){trail.push(pos.slice());drawTrail();resolve(true);return;}
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  });
+}
+function ring(color,token){ // findのときの「見回し」エフェクト
+  const D=800/spd(); ringFx(color==="#c8372d"?0xd32f2f:0x3030ff,D);
+  return sleep(D);
+}
+
+// ====== 命令の読み取り（許可リスト方式。eval 等は一切使わない） ======
+function parse(text){
+  const out=[];
+  for(const raw of text.split(/\r?\n/)){
+    let line=raw.replace(/[`「」"'“”]/g,"").replace(/^\s*(?:[-*・]|\d+[.)．、])\s*/,"").replace(/[;；]\s*$/,"").trim();
+    line=line.replace(/\s*(=>|＝>|→|#|\/\/).*$/,"").trim();
+    if(!line)continue;
+    const m=line.match(/^([A-Za-z_]+)\s*[(（]\s*([^()（）]*?)\s*[)）]$/);
+    if(!m){out.push({kind:"skip",raw:raw.trim()});continue;}
+    const name=m[1].toLowerCase(), arg=m[2].trim();
+    if(!FUNCS.includes(name)){out.push({kind:"bad",raw:line,msg:"「"+m[1]+"」という命令はロボットにありません（使えるのは "+FUNCS.join(" / ")+"）"});continue;}
+    out.push({kind:"cmd",name,arg,raw:name+"("+arg+")"});
+  }
+  return out;
+}
+// 1命令の実行：成功なら null、失敗ならエラー文
+function exec(c,s){
+  const a=c.arg;
+  const known=o=>o in INIT_OBJ;
+  switch(c.name){
+    case "move":
+      if(!ROOMS.includes(a))return "「"+a+"」という場所は知りません（"+ROOMS.join("・")+"）";
+      s.loc=a;s.found=null;return null;
+    case "find":{
+      if(!known(a))return "「"+a+"」という物は知りません";
+      const at=s.obj[a];
+      if(at==="@hand")return a+"はもう手に持っています";
+      if(at==="@主人")return a+"は主人が持っています";
+      if(FURN_ROOM[at]!==s.loc)return s.loc+"を探したけど、"+a+"は見つかりませんでした";
+      if(at==="冷蔵庫"&&!s.fridgeOpen)return "冷蔵庫が閉まっていて、中が見えません";
+      s.found=a;return null;}
+    case "grasp":
+      if(!known(a))return "「"+a+"」という物は知りません";
+      if(s.held)return "手がふさがっています（"+s.held+"を持っている。腕は1本だけ）";
+      if(s.found!==a)return "先に find("+a+") で見つけてください";
+      s.held=a;s.obj[a]="@hand";s.found=null;return null;
+    case "put":
+      if(!(a in FURN_ROOM))return "「"+a+"」という家具は知りません";
+      if(FURN_ROOM[a]!==s.loc)return a+"は"+s.loc+"にはありません";
+      if(!s.held)return "何も持っていないので置けません";
+      if(a==="冷蔵庫"&&!s.fridgeOpen)return "冷蔵庫が閉まっているので入れられません";
+      s.obj[s.held]=a;s.held=null;return null;
+    case "pass":
+      if(a!==PERSON)return "「"+a+"」という人はいません（渡せるのは"+PERSON+"）";
+      if(s.loc!==PERSON_ROOM)return PERSON+"はこの部屋にいません（今いるのは"+s.loc+"）";
+      if(!s.held)return "何も持っていないので渡せません";
+      s.obj[s.held]="@主人";s.held=null;return null;
+    case "open": case "close":{
+      if(!(a in FURN_ROOM))return "「"+a+"」という家具は知りません";
+      if(a!=="冷蔵庫")return a+"は開け閉めできません";
+      if(FURN_ROOM[a]!==s.loc)return a+"は"+s.loc+"にはありません";
+      if(s.held)return "手がふさがっていて"+(c.name==="open"?"開け":"閉め")+"られません（"+s.held+"を持っている）";
+      if(c.name==="open"){if(s.fridgeOpen)return "冷蔵庫はもう開いています";s.fridgeOpen=true;s.everOpen=true;}
+      else{if(!s.fridgeOpen)return "冷蔵庫はもう閉まっています";s.fridgeOpen=false;if(s.found&&s.obj[s.found]==="冷蔵庫")s.found=null;}
+      return null;}
+    case "wipe":
+      if(!(a in FURN_ROOM))return "「"+a+"」という家具は知りません";
+      if(FURN_ROOM[a]!==s.loc)return a+"は"+s.loc+"にはありません";
+      if(s.held!=="布巾")return "拭くには布巾を持っている必要があります";
+      s.clean[a]=true;return null;
+    case "say":
+      if(!a)return "何を言うか書いてください　例：say(どうぞ)";
+      s.said.push(a);return null;
+  }
+  return "不明な命令";
+}
+
+// ====== 進み具合の表示 ======
+const ST_ICON={pending:"○",run:"▶",ok:"✓",ng:"✗",skip:"–",notrun:"–",bad:"⚠"};
+function renderSteps(){
+  const list=$("steps"); list.textContent="";
+  const bar=$("bar"); bar.textContent="";
+  let n=0;
+  for(const s of steps){
+    const li=el("li",s.status);
+    li.appendChild(el("span","ic",ST_ICON[s.status]||"○"));
+    const body=el("span");
+    if(s.kind==="skip"){body.textContent="（命令ではないので無視）"+s.raw;}
+    else{
+      n++; const code=el("span","code",n+". "+s.raw); body.appendChild(code);
+      if(s.status==="ng"||s.status==="bad"){body.appendChild(el("div","",s.msg));}
+      if(s.status==="notrun"){body.appendChild(document.createTextNode("　（ここまで来られませんでした）"));}
+      const seg=el("i",s.status==="bad"?"ng":(s.status==="notrun"?"":s.status)); seg.title=n+". "+s.raw; bar.appendChild(seg);
+    }
+    li.appendChild(body);
+    list.appendChild(li);
+    if(s.status==="run")li.scrollIntoView({block:"nearest"});
+  }
+  const cmds=steps.filter(s=>s.kind!=="skip");
+  const done=cmds.filter(s=>s.status==="ok").length;
+  const ngIdx=cmds.findIndex(s=>s.status==="ng"||s.status==="bad");
+  const sum=$("sum");
+  if(!cmds.length)sum.textContent="貼り付けると、ここに命令が並びます";
+  else if(ngIdx>=0)sum.textContent="✗ "+(ngIdx+1)+"番目の命令で失敗　（"+done+" / "+cmds.length+" 完了）";
+  else if(running)sum.textContent="実行中… "+done+" / "+cmds.length+" 完了";
+  else if(done===cmds.length)sum.textContent="✓ "+done+" / "+cmds.length+" 完了（最後まで実行できました）";
+  else sum.textContent=cmds.length+"個の命令を読み取りました（まだ実行していません）";
+}
+function renderMilestones(){
+  const box=$("ms"); box.textContent="";
+  mission.ms.forEach((m,i)=>{box.appendChild(el("span",reached[i]?"on":"",(reached[i]?"✓ ":"○ ")+m[0]));});
+}
+function checkMilestones(){mission.ms.forEach((m,i)=>{if(!reached[i]&&m[1](state))reached[i]=true;}); renderMilestones();}
+function setBanner(kind,text){const b=$("toast");b.className="toast"+(kind?" "+kind:"");b.textContent=text||"";}
+function previewSteps(){
+  if(running)return;
+  steps=parse($("code").value).map(c=>Object.assign({},c,{status:c.kind==="skip"?"skip":(c.kind==="bad"?"bad":"pending")}));
+  renderSteps();
+}
+
+// ====== 実行 ======
+async function run(){
+  if(running)return;
+  resetWorld(true);
+  const token=++runToken; running=true; $("run").disabled=true;
+  steps=parse($("code").value).map(c=>Object.assign({},c,{status:c.kind==="skip"?"skip":"pending"}));
+  if(!steps.some(s=>s.kind!=="skip")){setBanner("lose","実行できる命令が見つかりません。ChatGPTの答えを貼り付けてください。");running=false;$("run").disabled=false;renderSteps();return;}
+  renderSteps();
+  let failedAt=-1;
+  for(let i=0;i<steps.length;i++){
+    const s=steps[i]; if(s.kind==="skip")continue;
+    if(token!==runToken)return;
+    if(s.kind==="bad"){s.status="ng";failedAt=i;renderSteps();break;}
+    s.status="run"; renderSteps();
+    let err;
+    if(s.name==="move"){
+      const from=state.loc; err=exec(s,state);
+      if(!err){const ok=await animatePoints(pathFor(from,s.arg),token); if(!ok)return; await sleep(150/spd());}
+      else await sleep(300/spd());
+    }else if(["grasp","put","pass","wipe","open","close"].includes(s.name)){
+      const trial=JSON.parse(JSON.stringify(state));err=exec(s,trial);
+      if(!err&&has3d){
+        const key=s.name==="pass"?"@主人":(s.name==="grasp"?state.obj[s.arg]:s.arg);
+        const h=s.name==="pass"?1.0:(s.name==="open"||s.name==="close")?1.15:(key==="冷蔵庫"?0.99:surfaceTop(key)+(s.name==="wipe"?0.03:0.07));
+        if(!await approach(key,token))return;
+        if(!await armTo(reachPose(h),token))return;
+        if(s.name==="wipe"){const base=reachPose(h);for(let i=0;i<4;i++){if(!await armTo(Object.assign({},base,{flex:base.flex+(i%2?0.12:-0.12)}),token))return;}}
+      }
+      err=exec(s,state);renderObjects();updateRobot();
+      if(!err&&has3d){await sleep(200/spd());if(!await armTo(state.held?POSE_CARRY:POSE_STOW,token))return;}
+      else await sleep(400/spd());
+    }else{
+      err=exec(s,state);
+      if(s.name==="find")await ring(err?"#c8372d":"#1a8a4a",token); else if(s.name==="say"&&!err){sayBubble(s.arg);await sleep(1100/spd());} else await sleep((s.name==="open"||s.name==="close"||s.name==="wipe"?800:450)/spd());
+      renderObjects(); updateRobot();
+    }
+    if(token!==runToken)return;
+    if(err){s.status="ng";s.msg=err;failedAt=i;renderSteps();break;}
+    s.status="ok"; checkMilestones(); renderSteps();
+  }
+  if(failedAt>=0){
+    for(let j=failedAt+1;j<steps.length;j++) if(steps[j].kind!=="skip")steps[j].status="notrun";
+    mark(); renderSteps();
+    setBanner("lose","❌ ここで止まりました。ChatGPTに「このエラーが出た」と伝えて、直してもらおう！");
+  }else if(mission.goal(state)) setBanner("win","🎉 ミッション成功！ロボットが命令どおりに動きました。");
+  else setBanner("lose","最後まで動いたけど、ミッションは達成できていません。命令の内容をもう一度確認しよう。");
+  running=false; $("run").disabled=false; renderSteps();
+}
+function resetWorld(keepSteps){
+  state=newState(); armTgt=Object.assign({},POSE_STOW);armCur=Object.assign({},POSE_STOW);if(has3d)applyArm(); pos=SPOT[mission.start].slice(); heading=0; trail=[pos.slice()]; reached=mission.ms.map(()=>false);
+  clearFx(); drawTrail(); renderObjects(); updateRobot(); renderMilestones(); setBanner(null,"");
+  if(!keepSteps)previewSteps();
+}
+function resetAll(){runToken++;running=false;$("run").disabled=false;resetWorld(false);$("promptView").value=buildPrompt();$("order").textContent="命令：「"+mission.order+"」";}
+
+// ====== ChatGPTに貼るプロンプト ======
+function buildPrompt(){
+  const kb=$("kb")&&$("kb").checked;
+  let p="あなたは家庭で動くサービスロボットです。\n人の命令を、次の関数だけを使った行動のリストに変換してください。\n\n"
+   +"# 使える関数\n"
+   +"move(場所)　…その部屋へ移動する\n"
+   +"find(物)　…今いる部屋でその物を探す\n"
+   +"grasp(物)　…見つけた物をつかむ\n"
+   +"put(家具)　…持っている物を家具に置く\n"
+   +"pass(人)　…持っている物を人に渡す\n"
+   +"open(家具)　…家具の扉を開ける\n"
+   +"close(家具)　…家具の扉を閉める\n"
+   +"wipe(家具)　…家具を拭く\n"
+   +"say(言葉)　…声に出して話す\n\n"
+   +"# 場所の名前\n"+ROOMS.join("、")+"\n\n";
+  if(kb){
+    p+="# 現場知識（今のおうちの状況）\n"
+     +"・ロボットは今、"+mission.start+"にいる\n"
+     +"・主人は"+PERSON_ROOM+"のソファの横にいる\n"
+     +"・みかんは リビングのテーブルの上\n・リンゴは 寝室のベッドの上\n・コップは ダイニングのダイニングテーブルの上\n"
+     +"・ジュースは キッチンの冷蔵庫の中（冷蔵庫は閉まっている）\n・布巾は キッチンのカウンターの上\n"
+     +"・ダイニングテーブルが汚れている\n"
+     +"・家具：リビング(テーブル、ソファ)、キッチン(冷蔵庫、カウンター)、寝室(ベッド)、ダイニング(ダイニングテーブル)\n"
+     +"・ロボットの腕は1本で、いちどに1つしか持てない。物を持ったままでは扉を開け閉めできない\n"
+     +"・物をつかむ前に、find でその物を見つける必要がある\n\n";
+  }
+  p+="# 出力のルール\n・1行に1つの関数だけを書く\n・説明文や番号は書かない\n\n"
+   +"# 例\n命令：リビングのテーブルにあるみかんを取ってキッチンのカウンターに置いて\n"
+   +"move(リビング)\nfind(みかん)\ngrasp(みかん)\nmove(キッチン)\nput(カウンター)\n\n"
+   +"# 命令\n"+mission.order+"\n";
+  return p;
+}
+function renderMissions(){
+  const box=$("missions");box.textContent="";
+  for(const m of MISSIONS){
+    const b=el("button","mbtn",m.label);b.setAttribute("aria-pressed",String(m===mission));
+    b.onclick=()=>{mission=m;resetAll();renderMissions();};
+    box.appendChild(b);
+  }
+}
+$("kb").onchange=()=>{$("promptView").value=buildPrompt();};
+$("run").onclick=run;
+$("reset").onclick=resetAll;
+$("code").addEventListener("input",previewSteps);
+$("copyPrompt").onclick=async()=>{
+  const t=buildPrompt();const msg=$("copyMsg");
+  try{await navigator.clipboard.writeText(t);msg.textContent=" コピーしました。ChatGPTに貼り付けてください。";}
+  catch(e){const d=document.querySelector("details");d.open=true;$("promptView").select();msg.textContent=" 自動コピーできなかったので、下の枠を全選択してコピーしてください。";}
+};
+
+buildScene(); renderMissions(); resetAll();
+</script>
+</body>
+</html>
