@@ -129,10 +129,10 @@ ol#steps{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow:auto
 const ROOMS = ["リビング","キッチン","寝室","ダイニング"];
 const FURN  = {"リビング":["テーブル","ソファ"],"キッチン":["冷蔵庫","カウンター"],"寝室":["ベッド"],"ダイニング":["ダイニングテーブル"]};
 const FURN_ROOM = {}; for (const r of ROOMS) for (const f of FURN[r]) FURN_ROOM[f]=r;
-const ICON = {"みかん":"🍊","リンゴ":"🍎","コップ":"🥛","ジュース":"🧃","布巾":"🧽"};
+const ICON = {"みかん":"🍊","リンゴ":"🍎","コップ":"🥛","ジュース":"🧃","布巾":"🧽","リモコン":"📺","本":"📖","ペットボトル":"💧"};
 const PERSON="主人", PERSON_ROOM="リビング";
 const FUNCS=["move","find","grasp","put","pass","open","close","wipe","say"];
-const INIT_OBJ={"みかん":"テーブル","リンゴ":"ベッド","コップ":"ダイニングテーブル","ジュース":"冷蔵庫","布巾":"カウンター"};
+const INIT_OBJ={"みかん":"テーブル","リンゴ":"ベッド","コップ":"ダイニングテーブル","ジュース":"冷蔵庫","布巾":"カウンター","リモコン":"ソファ","本":"ベッド","ペットボトル":"カウンター"};
 
 // 見取り図（座標は SVG の座標）
 const ROOM_RECT={"リビング":[20,20,280,200],"キッチン":[300,20,280,200],"寝室":[20,220,280,200],"ダイニング":[300,220,280,200]};
@@ -158,6 +158,15 @@ const MISSIONS=[
  {label:"🧽 おそうじ",order:"ダイニングテーブルが汚れているので布巾で拭いて、布巾はカウンターに戻しておいて",start:"リビング",
   goal:s=>s.clean["ダイニングテーブル"]&&s.obj["布巾"]==="カウンター",
   ms:[["布巾を手に取る",s=>s.obj["布巾"]!=="カウンター"||s.clean["ダイニングテーブル"]],["テーブルを拭く",s=>!!s.clean["ダイニングテーブル"]],["布巾を戻す",s=>s.clean["ダイニングテーブル"]&&s.obj["布巾"]==="カウンター"]]},
+ {label:"📺 リモコン",order:"ソファにあるリモコンを取って、主人に渡して",start:"キッチン",
+  goal:s=>s.obj["リモコン"]==="@主人",
+  ms:[["リモコンを手に取る",s=>s.obj["リモコン"]!=="ソファ"],["主人に渡す",s=>s.obj["リモコン"]==="@主人"]]},
+ {label:"📖 本",order:"寝室のベッドにある本を、ダイニングテーブルに置いて",start:"リビング",
+  goal:s=>s.obj["本"]==="ダイニングテーブル",
+  ms:[["本を手に取る",s=>s.obj["本"]!=="ベッド"],["ダイニングまで運ぶ",s=>(s.held==="本"&&s.loc==="ダイニング")||s.obj["本"]==="ダイニングテーブル"],["ダイニングテーブルに置く",s=>s.obj["本"]==="ダイニングテーブル"]]},
+ {label:"💧 しまう",order:"カウンターのペットボトルを冷蔵庫にしまって。冷蔵庫は閉めておいてね",start:"リビング",
+  goal:s=>s.obj["ペットボトル"]==="冷蔵庫"&&!s.fridgeOpen,
+  ms:[["冷蔵庫を開ける",s=>s.everOpen],["ペットボトルを手に取る",s=>s.obj["ペットボトル"]!=="カウンター"],["冷蔵庫に入れる",s=>s.obj["ペットボトル"]==="冷蔵庫"],["冷蔵庫を閉める",s=>s.obj["ペットボトル"]==="冷蔵庫"&&!s.fridgeOpen]]},
  {label:"💀 難関",order:"みかんとリンゴを、両方ダイニングテーブルに置いて（腕は1本だけ！）",start:"キッチン",
   goal:s=>s.obj["みかん"]==="ダイニングテーブル"&&s.obj["リンゴ"]==="ダイニングテーブル",
   ms:[["みかんを手に取る",s=>s.obj["みかん"]!=="テーブル"],["みかんを置く",s=>s.obj["みかん"]==="ダイニングテーブル"],["リンゴを手に取る",s=>s.obj["リンゴ"]!=="ベッド"],["リンゴを置く",s=>s.obj["リンゴ"]==="ダイニングテーブル"]]}
@@ -358,6 +367,11 @@ function buildScene(){
     else if(k==="リンゴ"){m=sph(0.055,OBJ_COL[k],0,0,0,null,{roughness:0.35});m.scale.y=0.9;cyl(0.004,0.004,0.03,0x4a3018,0,0.055,0,m);}
     else if(k==="ジュース"){m=box(0.07,0.14,0.05,0x3fae49);box(0.072,0.05,0.052,0xffd23f,0,0.02,0,m);cyl(0.006,0.006,0.03,0xffffff,0.02,0.08,0,m);}
     else if(k==="布巾"){m=box(0.18,0.02,0.12,0x3a8fd8,0,0,0,null,{roughness:1});}
+    else if(k==="リモコン"){m=box(0.05,0.02,0.16,0x2b2b2b,0,0,0,null,{roughness:0.5});
+      box(0.014,0.006,0.014,0xd83a3a,0,0.012,-0.05,m);for(let i=0;i<3;i++)box(0.03,0.005,0.01,0x8a8a8a,0,0.012,-0.01+i*0.025,m);}
+    else if(k==="本"){m=box(0.15,0.035,0.21,0x2d5fa8,0,0,0,null,{roughness:0.7});box(0.14,0.028,0.006,0xf6f1e4,0,0,0.103,m);box(0.006,0.028,0.2,0xf6f1e4,0.073,0,0,m);}
+    else if(k==="ペットボトル"){m=cyl(0.035,0.035,0.2,0xbfe4f5,0,0,0,null,{transparent:true,opacity:0.6,roughness:0.1});
+      cyl(0.036,0.036,0.05,0x3a9ad9,0,0.01,0,m);cyl(0.015,0.015,0.025,0x1f6fb5,0,0.11,0,m);}
     else {m=sph(0.05,OBJ_COL[k],0,0,0,null,{roughness:0.8});m.scale.y=0.85;sph(0.01,0x3a7a2a,0,0.045,0,m);}
     objMesh[k]=m;}
   scene.traverse(o=>{if(o.isMesh&&o!==gnd){o.castShadow=true;o.receiveShadow=true;}});gnd.receiveShadow=true;
@@ -443,10 +457,10 @@ function surfaceTop(f){return f==="ベッド"?0.53:f==="ソファ"?0.37:FURN_H[f
 function renderObjects(){
   if(!has3d)return;
   const count={};
-  for(const k in state.obj){const at=state.obj[k],m=objMesh[k];const r=k==="コップ"?0.055:0.05;
+  for(const k in state.obj){const at=state.obj[k],m=objMesh[k];const r={"コップ":0.055,"ジュース":0.07,"リモコン":0.01,"本":0.018,"ペットボトル":0.1}[k]||0.05;
     m.visible=true;
     if(at==="@hand")continue;
-    if(at==="冷蔵庫"){const [x,y,w,h]=FURN_RECT[at];const [cx,cz]=W(x+w/2,y+h/2+12);m.position.set(cx,0.985,cz);m.visible=state.fridgeOpen;continue;}
+    if(at==="冷蔵庫"){const [x,y,w,h]=FURN_RECT[at];const [cx,cz]=W(x+w/2,y+h/2+12);const fi=(count.fr=(count.fr||0)+1)-1;m.position.set(cx+(fi%2?1:-1)*Math.ceil(fi/2)*0.18,0.9+r,cz);m.visible=state.fridgeOpen;continue;}
     if(at==="@主人"){const [px,pz]=W(PERSON_POS[0],PERSON_POS[1]);const i=count.p=(count.p||0)+1;
       const v=new THREE.Vector3(0.22,0.99,(i===1?1:-1)*0.19).applyAxisAngle(new THREE.Vector3(0,1,0),personYaw);m.position.set(px+v.x,v.y,pz+v.z);continue;}
     const sp=SPOTS[at];const i=(count[at]=(count[at]||0)+1)-1;const off=(i%2?1:-1)*Math.ceil(i/2)*11;
@@ -715,6 +729,7 @@ function buildPrompt(){
      +"・主人は"+PERSON_ROOM+"のソファの横にいる\n"
      +"・みかんは リビングのテーブルの上\n・リンゴは 寝室のベッドの上\n・コップは ダイニングのダイニングテーブルの上\n"
      +"・ジュースは キッチンの冷蔵庫の中（冷蔵庫は閉まっている）\n・布巾は キッチンのカウンターの上\n"
+     +"・リモコンは リビングのソファの上\n・本は 寝室のベッドの上\n・ペットボトルは キッチンのカウンターの上\n"
      +"・ダイニングテーブルが汚れている\n"
      +"・家具：リビング(テーブル、ソファ)、キッチン(冷蔵庫、カウンター)、寝室(ベッド)、ダイニング(ダイニングテーブル)\n"
      +"・ロボットの腕は1本で、いちどに1つしか持てない。物を持ったままでは扉を開け閉めできない\n"
@@ -741,7 +756,7 @@ $("code").addEventListener("input",previewSteps);
 $("copyPrompt").onclick=async()=>{
   const t=buildPrompt();const msg=$("copyMsg");
   try{await navigator.clipboard.writeText(t);msg.textContent=" コピーしました。ChatGPTに貼り付けてください。";}
-  catch(e){const d=document.querySelector("details");d.open=true;$("promptView").select();msg.textContent=" 自動コピーできなかったので、下の枠を全選択してコピーしてください。";}
+  catch(e){$("promptView").closest("details").open=true;$("promptView").select();msg.textContent=" 自動コピーできなかったので、下の枠を全選択してコピーしてください。";}
 };
 
 buildScene(); renderMissions(); resetAll();
